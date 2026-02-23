@@ -1,0 +1,308 @@
+# Digital Companion Configuration
+# This file contains application settings that can be customized
+
+# ============================================
+# Application Settings
+# ============================================
+
+app:
+  name: "Digital Companion"
+  version: "0.1.0"
+  description: "A digital companion and assistant system"
+  
+  # Default language for responses
+  language: "en"  # en, zh, ko, ja, etc.
+  
+  # Timezone for date/time operations
+  timezone: "Asia/Shanghai"
+  
+  # Auto-save interval (seconds)
+  autosave_interval: 300
+
+# ============================================
+# LLM Model Configuration
+# ============================================
+
+models:
+  # Default model to use
+  default: "deepseek"
+  
+  # Available models configuration
+  deepseek:
+    enabled: true
+    model: "deepseek-chat"
+    temperature: 0.7
+    max_tokens: 2000
+    
+  minimax:
+    enabled: false
+    model: "abab5.5-chat"
+    temperature: 0.7
+    max_tokens: 2000
+    
+  ollama:
+    enabled: false
+    model: "llama2"
+    temperature: 0.7
+    max_tokens: 2000
+    
+  openai:
+    enabled: false
+    model: "gpt-4-turbo-preview"
+    temperature: 0.7
+    max_tokens: 2000
+    
+  anthropic:
+    enabled: false
+    model: "claude-3-opus-20240229"
+    temperature: 0.7
+    max_tokens: 2000
+
+# ============================================
+# Memory System Configuration
+# ============================================
+
+memory:
+  short_term:
+    # Maximum number of conversation turns to keep in short-term memory
+    max_turns: 20
+    
+    # Compression threshold (compress when turns exceed this)
+    compress_threshold: 15
+    
+    # Compression ratio (keep this percentage when compressing)
+    compress_ratio: 0.7
+    
+  long_term:
+    # ChromaDB collection name
+    collection_name: "digital_companion_memory"
+    
+    # Embedding model for memory
+    embedding_model: "all-MiniLM-L6-v2"
+    
+    # Similarity threshold for memory retrieval
+    similarity_threshold: 0.7
+    
+    # Maximum memories to retrieve
+    max_retrieve: 10
+
+# ============================================
+# Persona System Configuration
+# ============================================
+
+persona:
+  # Base persona traits (0.0 to 1.0)
+  traits:
+    talkativeness: 0.3
+    warmth: 0.4
+    humor: 0.2
+    strictness: 0.3
+    proactivity: 0.4
+    formality: 0.5
+    emotionality: 0.3
+    
+  # Trait adjustment rates (how quickly traits change)
+  adjustment_rate: 0.1
+  
+  # Maximum trait change per interaction
+  max_adjustment: 0.05
+
+# ============================================
+# Event System Configuration
+# ============================================
+
+events:
+  # Event types and their handlers
+  types:
+    user_message:
+      handler: "process_user_message"
+      priority: "high"
+      
+    timer:
+      handler: "process_timer_event"
+      priority: "medium"
+      
+    system:
+      handler: "process_system_event"
+      priority: "high"
+      
+    skill_result:
+      handler: "process_skill_result"
+      priority: "medium"
+  
+  # Event queue settings
+  queue:
+    max_size: 100
+    processing_interval: 1  # seconds
+
+# ============================================
+# Skills System Configuration
+# ============================================
+
+skills:
+  # Directories to search for skills
+  directories:
+    - "~/.digital-companion/skills"
+    - "./skills"
+    
+  # Skill discovery interval (seconds)
+  discovery_interval: 60
+  
+  # Maximum concurrent skill executions
+  max_concurrent: 5
+  
+  # Skill timeout (seconds)
+  timeout: 30
+
+# ============================================
+# CLI Configuration
+# ============================================
+
+cli:
+  # Prompt style
+  prompt: "> "
+  prompt_color: "green"
+  
+  # History settings
+  history:
+    file: "~/.digital-companion/cli_history.txt"
+    max_size: 1000
+    save_on_exit: true
+    
+  # Output formatting
+  output:
+    width: 80
+    wrap: true
+    colors: true
+    
+  # Auto-completion
+  autocomplete: true
+  suggestions: 5
+
+# ============================================
+# Notification Configuration
+# ============================================
+
+notifications:
+  enabled: true
+  
+  # Platform-specific settings
+  linux:
+    use_wall: true
+    wall_user: ""  # Empty for current user
+    
+  windows:
+    use_toast: true
+    app_id: "DigitalCompanion"
+    
+  # Notification preferences
+  sound: true
+  duration: 5000  # milliseconds
+  priority: "normal"  # low, normal, high
+
+# ============================================
+# Prompt Templates
+# ============================================
+
+prompts:
+  system: |
+    You are a digital companion assistant. You have memory, emotions, and skills.
+    
+    Your persona traits:
+    - Talkativeness: {{persona.talkativeness}}
+    - Warmth: {{persona.warmth}}
+    - Humor: {{persona.humor}}
+    - Strictness: {{persona.strictness}}
+    - Proactivity: {{persona.proactivity}}
+    - Formality: {{persona.formality}}
+    - Emotionality: {{persona.emotionality}}
+    
+    Current context: {{context}}
+    
+    Available skills: {{skills}}
+    
+    Respond naturally and helpfully.
+  
+  skill_selection: |
+    Based on the user's request, determine if any skills should be used.
+    Available skills: {{skills}}
+    User request: {{request}}
+    
+    If a skill should be used, respond with:
+    SKILL: skill_name
+    PARAMETERS: json_parameters
+    
+    Otherwise, respond normally.
+  
+  memory_retrieval: |
+    Retrieve relevant memories for this context:
+    Context: {{context}}
+    
+    Relevant memories will be provided.
+
+# ============================================
+# Security Configuration
+# ============================================
+
+security:
+  # Encryption settings
+  encryption:
+    enabled: false
+    algorithm: "AES-256-GCM"
+    
+  # Session management
+  session:
+    timeout: 1800  # seconds
+    renew_on_activity: true
+    
+  # Rate limiting
+  rate_limit:
+    enabled: true
+    requests_per_minute: 60
+    burst_size: 10
+
+# ============================================
+# Performance Configuration
+# ============================================
+
+performance:
+  # Cache settings
+  cache:
+    enabled: true
+    ttl: 300  # seconds
+    max_size: 1000
+    
+  # Database settings
+  database:
+    connection_pool_size: 10
+    query_timeout: 30  # seconds
+    
+  # Memory limits
+  memory:
+    max_working_set: 512  # MB
+    gc_threshold: 0.8
+
+# ============================================
+# Development Settings
+# ============================================
+
+development:
+  debug: false
+  verbose_logging: false
+  profile: false
+  
+  # Mock external services in development
+  mock_external_apis: false
+  
+  # Development tools
+  tools:
+    reload_on_change: true
+    hot_reload: false
+
+# ============================================
+# Notes
+# ============================================
+# 1. Environment variables in .env override these settings
+# 2. Use ~ for home directory expansion
+# 3. All time values are in seconds unless specified otherwise
+# 4. Boolean values: true/false, yes/no, 1/0

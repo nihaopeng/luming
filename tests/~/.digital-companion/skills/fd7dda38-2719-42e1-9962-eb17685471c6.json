@@ -1,0 +1,21 @@
+{
+  "id": "fd7dda38-2719-42e1-9962-eb17685471c6",
+  "name": "skill_info",
+  "description": "Get detailed information about a skill",
+  "type": "query",
+  "parameters": {
+    "skill_name": {
+      "type": "string",
+      "description": "Name of skill to get info for",
+      "required": true
+    }
+  },
+  "implementation": "builtin:skill_info",
+  "enabled": true,
+  "created_at": "2026-02-23T14:31:49.472362",
+  "metadata": {
+    "builtin": true,
+    "version": "1.0",
+    "author": "Digital Companion System"
+  }
+}
