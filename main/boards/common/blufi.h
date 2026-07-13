@@ -30,6 +30,12 @@ public:
     bool start_wifi_scan();
 
     /**
+     * @brief Get the cached WiFi scan results (from the most recent scan).
+     * @return Reference to the vector of AP records.
+     */
+    const std::vector<wifi_ap_record_t>& GetApRecords() const { return m_ap_records; }
+
+    /**
      * @brief Initializes the Bluetooth controller, host, and Blufi profile.
      * This is the main entry point to start the Blufi process.
      * @return ESP_OK on success, otherwise an error code.

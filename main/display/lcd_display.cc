@@ -3,6 +3,9 @@
 #include "settings.h"
 #include "lvgl_theme.h"
 #include "assets/lang_config.h"
+#include "menstrual_reminder.h"
+#include "menstrual_display_helper.h"
+#include "wifi_list_display.h"
 
 #include <vector>
 #include <algorithm>
@@ -1294,7 +1297,7 @@ void LcdDisplay::SetTheme(Theme* theme) {
 void LcdDisplay::SetHideSubtitle(bool hide) {
     DisplayLockGuard lock(this);
     hide_subtitle_ = hide;
-    
+
     // Immediately update UI visibility based on the setting
     if (bottom_bar_ != nullptr) {
         if (hide) {
@@ -1307,4 +1310,113 @@ void LcdDisplay::SetHideSubtitle(bool hide) {
             }
         }
     }
+}
+
+void LcdDisplay::CreateMenstrualPage() {
+    if (menstrual_page_ != nullptr) return;
+
+    ESP_LOGI(TAG, "Creating menstrual page...");
+    auto screen = lv_screen_active();
+    auto& reminder = MenstrualReminder::GetInstance();
+    menstrual_page_ = MenstrualDisplayHelper::CreateMenstrualPage(screen, &reminder);
+    ESP_LOGI(TAG, "Menstrual page created successfully");
+}
+
+void LcdDisplay::ShowMenstrualPage() {
+    if (menstrual_page_ == nullptr) {
+        CreateMenstrualPage();
+    }
+    if (menstrual_page_ == nullptr) return;
+
+    DisplayLockGuard lock(this);
+    if (container_ != nullptr) lv_obj_add_flag(container_, LV_OBJ_FLAG_HIDDEN);
+    if (top_bar_ != nullptr) lv_obj_add_flag(top_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (status_bar_ != nullptr) lv_obj_add_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (bottom_bar_ != nullptr) lv_obj_add_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (emoji_box_ != nullptr) lv_obj_add_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
+    if (preview_image_ != nullptr) lv_obj_add_flag(preview_image_, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_remove_flag(menstrual_page_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(menstrual_page_);
+    MenstrualDisplayHelper::RefreshMenstrualPage(menstrual_page_, &MenstrualReminder::GetInstance());
+}
+
+void LcdDisplay::HideMenstrualPage() {
+    if (menstrual_page_ == nullptr) return;
+
+    DisplayLockGuard lock(this);
+    lv_obj_add_flag(menstrual_page_, LV_OBJ_FLAG_HIDDEN);
+
+    if (container_ != nullptr) {
+        lv_obj_remove_flag(container_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (top_bar_ != nullptr) {
+        lv_obj_remove_flag(top_bar_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(top_bar_);
+    }
+    if (status_bar_ != nullptr) {
+        lv_obj_remove_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(status_bar_);
+    }
+    if (bottom_bar_ != nullptr) lv_obj_remove_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (emoji_box_ != nullptr) lv_obj_remove_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
+}
+
+bool LcdDisplay::IsMenstrualPageVisible() {
+    if (menstrual_page_ == nullptr) return false;
+    return !lv_obj_has_flag(menstrual_page_, LV_OBJ_FLAG_HIDDEN);
+}
+
+void LcdDisplay::CreateWifiListPage() {
+    if (wifi_list_page_ != nullptr) return;
+
+    ESP_LOGI(TAG, "Creating WiFi list page...");
+    auto screen = lv_screen_active();
+    wifi_list_page_ = WifiListDisplay::CreateWifiListPage(screen);
+    ESP_LOGI(TAG, "WiFi list page created");
+}
+
+void LcdDisplay::ShowWifiListPage() {
+    if (wifi_list_page_ == nullptr) {
+        CreateWifiListPage();
+    }
+    if (wifi_list_page_ == nullptr) return;
+
+    DisplayLockGuard lock(this);
+    if (container_ != nullptr) lv_obj_add_flag(container_, LV_OBJ_FLAG_HIDDEN);
+    if (menstrual_page_ != nullptr) lv_obj_add_flag(menstrual_page_, LV_OBJ_FLAG_HIDDEN);
+    if (top_bar_ != nullptr) lv_obj_add_flag(top_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (status_bar_ != nullptr) lv_obj_add_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (bottom_bar_ != nullptr) lv_obj_add_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (emoji_box_ != nullptr) lv_obj_add_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
+    if (preview_image_ != nullptr) lv_obj_add_flag(preview_image_, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_remove_flag(wifi_list_page_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(wifi_list_page_);
+}
+
+void LcdDisplay::HideWifiListPage() {
+    if (wifi_list_page_ == nullptr) return;
+
+    DisplayLockGuard lock(this);
+    lv_obj_add_flag(wifi_list_page_, LV_OBJ_FLAG_HIDDEN);
+
+    if (container_ != nullptr) {
+        lv_obj_remove_flag(container_, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (top_bar_ != nullptr) {
+        lv_obj_remove_flag(top_bar_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(top_bar_);
+    }
+    if (status_bar_ != nullptr) {
+        lv_obj_remove_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(status_bar_);
+    }
+    if (bottom_bar_ != nullptr) lv_obj_remove_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (emoji_box_ != nullptr) lv_obj_remove_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
+}
+
+bool LcdDisplay::IsWifiListPageVisible() {
+    if (wifi_list_page_ == nullptr) return false;
+    return !lv_obj_has_flag(wifi_list_page_, LV_OBJ_FLAG_HIDDEN);
 }

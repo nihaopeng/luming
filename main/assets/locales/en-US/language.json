@@ -54,6 +54,14 @@
         "FOUND_NEW_ASSETS": "Found new assets: %s",
         "DOWNLOAD_ASSETS_FAILED": "Failed to download assets",
         "LOADING_ASSETS": "Loading assets...",
-        "HELLO_MY_FRIEND": "Hello, my friend!"
+        "HELLO_MY_FRIEND": "Hello, my friend!",
+        "MENSTRUAL_REMINDER": "Period Reminder",
+        "MENSTRUAL_TODAY_IS_PERIOD": "Period Started Today",
+        "MENSTRUAL_PERIOD_START_CONFIRMED": "Period Start Recorded",
+        "MENSTRUAL_NEXT_PERIOD_IN": "Next Period",
+        "MENSTRUAL_DAYS": "days",
+        "MENSTRUAL_CYCLE_LENGTH": "Cycle Length",
+        "MENSTRUAL_PERIOD_LENGTH": "Period Length",
+        "MENSTRUAL_REMINDER_MSG": "Your period may start today based on prediction"
     }
 }

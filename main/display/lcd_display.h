@@ -32,6 +32,8 @@ protected:
     std::unique_ptr<LvglGif> gif_controller_ = nullptr;
     lv_obj_t* emoji_box_ = nullptr;
     lv_obj_t* chat_message_label_ = nullptr;
+    lv_obj_t* menstrual_page_ = nullptr;
+    lv_obj_t* wifi_list_page_ = nullptr;
     esp_timer_handle_t preview_timer_ = nullptr;
     std::unique_ptr<LvglImage> preview_image_cached_ = nullptr;
     bool hide_subtitle_ = false;  // Control whether to hide chat messages/subtitles
@@ -56,6 +58,18 @@ public:
     
     // Set whether to hide chat messages/subtitles
     void SetHideSubtitle(bool hide);
+
+    // Menstrual reminder page management
+    virtual void ShowMenstrualPage();
+    virtual void HideMenstrualPage();
+    virtual bool IsMenstrualPageVisible();
+    virtual void CreateMenstrualPage();
+
+    // WiFi list page management
+    virtual void ShowWifiListPage();
+    virtual void HideWifiListPage();
+    virtual bool IsWifiListPageVisible();
+    virtual void CreateWifiListPage();
 };
 
 // SPI LCD display

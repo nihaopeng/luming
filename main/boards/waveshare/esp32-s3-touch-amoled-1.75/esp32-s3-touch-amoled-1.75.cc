@@ -96,6 +96,33 @@ public:
         area->y2 = ((y2 >> 1) << 1) + 1;
     }
 
+    // Unified swipe gesture handler — registered on the screen so overlays don't block it.
+    // Cyclic: Main → left → Menstrual → left → WiFi List → left → Main (right=reverse)
+    static void global_gesture_cb(lv_event_t* e) {
+        auto* display = static_cast<CustomLcdDisplay*>(lv_event_get_user_data(e));
+        lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
+
+        bool on_main = !display->IsMenstrualPageVisible() && !display->IsWifiListPageVisible();
+        bool on_menstrual = display->IsMenstrualPageVisible();
+        bool on_wifi = display->IsWifiListPageVisible();
+
+        if (dir == LV_DIR_LEFT) {
+            if (on_main) {
+                display->ShowMenstrualPage();
+            } else if (on_menstrual) {
+                display->ShowWifiListPage();
+            } else if (on_wifi) {
+                display->HideWifiListPage();
+            }
+        } else if (dir == LV_DIR_RIGHT) {
+            if (on_wifi) {
+                display->HideWifiListPage();
+            } else if (on_menstrual) {
+                display->HideMenstrualPage();
+            }
+        }
+    }
+
     CustomLcdDisplay(esp_lcd_panel_io_handle_t io_handle,
                      esp_lcd_panel_handle_t panel_handle,
                      int width,
@@ -119,6 +146,15 @@ public:
         lv_obj_set_style_pad_left(status_bar_, LV_HOR_RES*  0.1, 0);
         lv_obj_set_style_pad_right(status_bar_, LV_HOR_RES*  0.1, 0);
         lv_display_add_event_cb(display_, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL);
+
+        // ---- Swipe gesture: register on screen so overlays (top_bar etc) don't block it ----
+        auto* screen = lv_screen_active();
+        lv_obj_add_flag(screen, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(screen, global_gesture_cb, LV_EVENT_GESTURE, this);
+
+        // Create extra pages (hidden by default)
+        CreateMenstrualPage();
+        CreateWifiListPage();
     }
 };
 

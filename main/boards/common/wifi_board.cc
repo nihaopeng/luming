@@ -10,6 +10,7 @@
 #include <freertos/task.h>
 #include <esp_network.h>
 #include <esp_log.h>
+#include <esp_wifi.h>
 #include <utility>
 
 #include <font_awesome.h>
@@ -178,6 +179,13 @@ void WifiBoard::StartWifiConfigMode() {
     auto &blufi = Blufi::GetInstance();
     // initialize esp-blufi protocol
     blufi.init();
+
+    // Show BluFi config prompt on display
+    Application::GetInstance().Schedule([]() {
+        Application::GetInstance().Alert(Lang::Strings::WIFI_CONFIG_MODE,
+            Lang::Strings::ENTERING_WIFI_CONFIG_MODE,
+            "", Lang::Sounds::OGG_WIFICONFIG);
+    });
 #endif
 #if CONFIG_USE_ACOUSTIC_WIFI_PROVISIONING
     // Start acoustic provisioning task
@@ -354,4 +362,73 @@ std::string WifiBoard::GetDeviceStatusJson() {
     cJSON_free(str);
     cJSON_Delete(root);
     return result;
+}
+
+int WifiBoard::ScanWifiNetworks(std::vector<wifi_ap_record_t>& ap_records) {
+    ap_records.clear();
+
+    // Active scan — sends probe requests, gets responses. Fast and reliable.
+    // Only called when BT is inactive (post-connect or post-clear),
+    // so no coexistence conflict.
+    wifi_scan_config_t scan_config = {};
+    scan_config.ssid = nullptr;
+    scan_config.bssid = nullptr;
+    scan_config.channel = 0;
+    scan_config.show_hidden = false;
+    scan_config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    scan_config.scan_time.active.min = 100;
+    scan_config.scan_time.active.max = 300;
+
+    esp_err_t ret = esp_wifi_scan_start(&scan_config, true);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi scan failed: %s", esp_err_to_name(ret));
+        return 0;
+    }
+
+    uint16_t ap_count = 0;
+    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_num(&ap_count));
+    if (ap_count == 0) {
+        ESP_LOGI(TAG, "No WiFi networks found");
+        return 0;
+    }
+
+    ap_records.resize(ap_count);
+    ESP_ERROR_CHECK(esp_wifi_scan_get_ap_records(&ap_count, ap_records.data()));
+
+    // Sort by RSSI (strongest first)
+    std::sort(ap_records.begin(), ap_records.end(),
+              [](const wifi_ap_record_t& a, const wifi_ap_record_t& b) {
+                  return a.rssi > b.rssi;
+              });
+
+    ESP_LOGI(TAG, "WiFi scan found %d networks", ap_count);
+    return ap_count;
+}
+
+bool WifiBoard::ConnectToWifi(const std::string& ssid, const std::string& password) {
+    ESP_LOGI(TAG, "Connecting to WiFi: %s", ssid.c_str());
+
+    // Save credentials to NVS so they persist across reboots
+    SsidManager::GetInstance().AddSsid(ssid, password);
+
+    // Deinit BluFi BLE
+#ifdef CONFIG_USE_ESP_BLUFI_WIFI_PROVISIONING
+    Blufi::GetInstance().deinit();
+#endif
+
+    // Transition state machine so display shows "Connecting..." and
+    // HandleNetworkConnectedEvent can transition to Idle on success
+    Application::GetInstance().SetDeviceState(kDeviceStateConnecting);
+
+    // Stop current station, then restart — WifiStation reads from SsidManager
+    WifiManager::GetInstance().StopStation();
+    esp_timer_stop(connect_timer_);
+    WifiManager::GetInstance().StartStation();
+
+    // Start connection timeout timer
+    esp_timer_start_once(connect_timer_, CONNECT_TIMEOUT_SEC * 1000000ULL);
+
+    in_config_mode_ = false;
+    ESP_LOGI(TAG, "WiFi connection started for %s", ssid.c_str());
+    return true;
 }

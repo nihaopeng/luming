@@ -5,6 +5,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
 #include <esp_timer.h>
+#include <esp_wifi_types_generic.h>
+#include <vector>
 
 class WifiBoard : public Board {
 protected:
@@ -39,31 +41,46 @@ protected:
 public:
     WifiBoard();
     virtual ~WifiBoard();
-    
+
     virtual std::string GetBoardType() override;
-    
+
     /**
      * Start network connection asynchronously
      * This function returns immediately. Network events are notified through the callback set by SetNetworkEventCallback().
      */
     virtual void StartNetwork() override;
-    
+
     virtual NetworkInterface* GetNetwork() override;
     virtual void SetNetworkEventCallback(NetworkEventCallback callback) override;
     virtual const char* GetNetworkStateIcon() override;
     virtual void SetPowerSaveLevel(PowerSaveLevel level) override;
     virtual AudioCodec* GetAudioCodec() override { return nullptr; }
     virtual std::string GetDeviceStatusJson() override;
-    
+
     /**
      * Enter WiFi configuration mode (thread-safe, can be called from any task)
      */
     void EnterWifiConfigMode();
-    
+
     /**
      * Check if in WiFi config mode
      */
     bool IsInWifiConfigMode() const;
+
+    /**
+     * Scan for WiFi networks and return results.
+     * @param ap_records Output vector to receive scan results
+     * @return Number of access points found (0 on failure)
+     */
+    int ScanWifiNetworks(std::vector<wifi_ap_record_t>& ap_records);
+
+    /**
+     * Connect to a WiFi network with the given credentials.
+     * @param ssid The WiFi SSID
+     * @param password The WiFi password
+     * @return true if connection attempt was started
+     */
+    bool ConnectToWifi(const std::string& ssid, const std::string& password);
 };
 
 #endif // WIFI_BOARD_H

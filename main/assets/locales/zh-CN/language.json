@@ -54,6 +54,14 @@
         "HELLO_MY_FRIEND": "你好，我的朋友！",
         "CONNECTION_SUCCESSFUL": "连接成功",
         "FLIGHT_MODE_OFF": "飞行模式已关闭",
-        "FLIGHT_MODE_ON": "飞行模式已开启"
+        "FLIGHT_MODE_ON": "飞行模式已开启",
+        "MENSTRUAL_REMINDER": "经期提醒",
+        "MENSTRUAL_TODAY_IS_PERIOD": "今天来月经了",
+        "MENSTRUAL_PERIOD_START_CONFIRMED": "已记录经期开始",
+        "MENSTRUAL_NEXT_PERIOD_IN": "下次经期",
+        "MENSTRUAL_DAYS": "天",
+        "MENSTRUAL_CYCLE_LENGTH": "月经周期",
+        "MENSTRUAL_PERIOD_LENGTH": "经期天数",
+        "MENSTRUAL_REMINDER_MSG": "预计今天可能来月经，请留意"
     }
 }
