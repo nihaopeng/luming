@@ -10,6 +10,7 @@
 #include <freertos/task.h>
 #include <esp_network.h>
 #include <esp_log.h>
+#include <esp_system.h>
 #include <esp_wifi.h>
 #include <utility>
 
@@ -376,8 +377,8 @@ int WifiBoard::ScanWifiNetworks(std::vector<wifi_ap_record_t>& ap_records) {
     scan_config.channel = 0;
     scan_config.show_hidden = false;
     scan_config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
-    scan_config.scan_time.active.min = 100;
-    scan_config.scan_time.active.max = 300;
+    scan_config.scan_time.active.min = 500;
+    scan_config.scan_time.active.max = 700;
 
     esp_err_t ret = esp_wifi_scan_start(&scan_config, true);
     if (ret != ESP_OK) {
@@ -406,29 +407,12 @@ int WifiBoard::ScanWifiNetworks(std::vector<wifi_ap_record_t>& ap_records) {
 }
 
 bool WifiBoard::ConnectToWifi(const std::string& ssid, const std::string& password) {
-    ESP_LOGI(TAG, "Connecting to WiFi: %s", ssid.c_str());
+    ESP_LOGI(TAG, "Saving credentials for %s and rebooting", ssid.c_str());
 
     // Save credentials to NVS so they persist across reboots
     SsidManager::GetInstance().AddSsid(ssid, password);
 
-    // Deinit BluFi BLE
-#ifdef CONFIG_USE_ESP_BLUFI_WIFI_PROVISIONING
-    Blufi::GetInstance().deinit();
-#endif
-
-    // Transition state machine so display shows "Connecting..." and
-    // HandleNetworkConnectedEvent can transition to Idle on success
-    Application::GetInstance().SetDeviceState(kDeviceStateConnecting);
-
-    // Stop current station, then restart — WifiStation reads from SsidManager
-    WifiManager::GetInstance().StopStation();
-    esp_timer_stop(connect_timer_);
-    WifiManager::GetInstance().StartStation();
-
-    // Start connection timeout timer
-    esp_timer_start_once(connect_timer_, CONNECT_TIMEOUT_SEC * 1000000ULL);
-
-    in_config_mode_ = false;
-    ESP_LOGI(TAG, "WiFi connection started for %s", ssid.c_str());
+    // Reboot — on startup, TryWifiConnect() will read saved SSID and connect cleanly
+    esp_restart();
     return true;
 }

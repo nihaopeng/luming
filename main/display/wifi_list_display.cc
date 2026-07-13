@@ -153,8 +153,12 @@ void WifiListDisplay::OnScanButtonClicked(lv_event_t* e) {
         auto* d = static_cast<WifiListData*>(lv_obj_get_user_data(page_ref));
         if (!d) return;
         auto* board = static_cast<WifiBoard*>(&Board::GetInstance());
-        board->ScanWifiNetworks(d->ap_records);
-        // Now update UI under display lock
+        // Retry up to 3 times — WiFi station may be busy connecting
+        int count = 0;
+        for (int retry = 0; retry < 3 && count == 0; retry++) {
+            if (retry > 0) vTaskDelay(pdMS_TO_TICKS(500));
+            count = board->ScanWifiNetworks(d->ap_records);
+        }
         auto* display = Board::GetInstance().GetDisplay();
         DisplayLockGuard lock(display);
         RefreshWifiList(page_ref);
@@ -219,9 +223,7 @@ void WifiListDisplay::OnSsidClicked(lv_event_t* e) {
         Application::GetInstance().Schedule([ssid]() {
             auto* board = static_cast<WifiBoard*>(&Board::GetInstance());
             if (board->ConnectToWifi(ssid, "")) {
-                auto* display = static_cast<LcdDisplay*>(Board::GetInstance().GetDisplay());
-                display->HideWifiListPage();
-                Application::GetInstance().Alert("WiFi", "Connecting...", "", Lang::Sounds::OGG_SUCCESS);
+                Application::GetInstance().Alert("WiFi", "Saving & Rebooting...", "", Lang::Sounds::OGG_SUCCESS);
             }
         });
         return;
@@ -258,47 +260,51 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
     data->list_page_ref = nullptr;
     lv_obj_set_user_data(page, data);
 
-    // SSID at top
+    // SSID
     data->ssid_label = lv_label_create(page);
     lv_obj_set_style_text_font(data->ssid_label, text_font, 0);
     lv_obj_set_width(data->ssid_label, lv_pct(85));
     lv_obj_set_style_text_align(data->ssid_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(data->ssid_label, ssid.c_str());
-    lv_obj_align(data->ssid_label, LV_ALIGN_TOP_MID, 0, 20);
+    lv_obj_align(data->ssid_label, LV_ALIGN_TOP_MID, 0, 6);
 
-    // Password display
+    // Password display — just above the grid
     data->password_label = lv_label_create(page);
     lv_obj_set_style_text_font(data->password_label, text_font, 0);
-    lv_obj_set_width(data->password_label, lv_pct(85));
+    lv_obj_set_width(data->password_label, lv_pct(88));
     lv_obj_set_style_text_align(data->password_label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_text(data->password_label, "Password:");
-    lv_obj_align(data->password_label, LV_ALIGN_TOP_MID, 0, 52);
+    lv_label_set_text(data->password_label, "PW:");
+    lv_obj_align(data->password_label, LV_ALIGN_TOP_MID, 0, 36);
 
-    // Status line
-    data->status_label = lv_label_create(page);
-    lv_obj_set_style_text_font(data->status_label, text_font, 0);
-    lv_obj_set_width(data->status_label, lv_pct(80));
-    lv_obj_set_style_text_align(data->status_label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(data->status_label, LV_ALIGN_BOTTOM_MID, 0, -20);
-
-    // ---- Scrollable character column in the center ----
-    data->char_list = lv_obj_create(page);
-    lv_obj_set_size(data->char_list, 64, lv_pct(46));
-    lv_obj_set_style_radius(data->char_list, 6, 0);
-    lv_obj_set_style_border_width(data->char_list, 1, 0);
-    lv_obj_set_style_pad_all(data->char_list, 0, 0);
-    lv_obj_set_scrollbar_mode(data->char_list, LV_SCROLLBAR_MODE_ON);
-    lv_obj_set_scroll_dir(data->char_list, LV_DIR_VER);
-    lv_obj_align(data->char_list, LV_ALIGN_CENTER, 0, 10);
-
-    // Populate with all 72 character buttons (scrollable)
+    // ---- Scrollable 4-column character grid ----
+    static const int COLS = 4;
+    static const int BTN_W = 100;
+    static const int BTN_H = 34;
     int char_count = strlen(PASSWORD_CHARS);
+    int total_rows = (char_count + COLS - 1) / COLS;
+
+    // Scrollable container between PW label and bottom buttons
+    lv_obj_t* scroll = lv_obj_create(page);
+    lv_obj_set_size(scroll, lv_pct(92), LV_VER_RES - 180);
+    lv_obj_set_style_radius(scroll, 4, 0);
+    lv_obj_set_style_border_width(scroll, 1, 0);
+    lv_obj_set_style_pad_all(scroll, 4, 0);
+    lv_obj_set_scrollbar_mode(scroll, LV_SCROLLBAR_MODE_ON);
+    lv_obj_set_scroll_dir(scroll, LV_DIR_VER);
+    lv_obj_align(scroll, LV_ALIGN_TOP_MID, 0, 65);
+
+    int grid_w = COLS * BTN_W;
+    int scroll_w = LV_HOR_RES * 92 / 100 - 8; // 92% minus padding
+    int grid_x = (scroll_w - grid_w) / 2;
+
     for (int i = 0; i < char_count && i < 72; i++) {
-        lv_obj_t* btn = lv_btn_create(data->char_list);
-        lv_obj_set_size(btn, 60, 32);
-        lv_obj_set_style_radius(btn, 2, 0);
+        int row = i / COLS;
+        int col = i % COLS;
+        lv_obj_t* btn = lv_btn_create(scroll);
+        lv_obj_set_size(btn, BTN_W - 4, BTN_H - 4);
+        lv_obj_set_style_radius(btn, 4, 0);
         lv_obj_set_style_pad_all(btn, 0, 0);
-        lv_obj_set_pos(btn, 0, i * 34);
+        lv_obj_set_pos(btn, grid_x + col * BTN_W, row * BTN_H);
         char label_text[2] = {PASSWORD_CHARS[i], 0};
         lv_obj_t* lbl = lv_label_create(btn);
         lv_obj_set_style_text_font(lbl, text_font, 0);
@@ -308,53 +314,33 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
         data->char_buttons[i] = btn;
     }
 
-    // ---- Position controls: [<] [>] ----
-    lv_obj_t* btn_left = lv_btn_create(page);
-    lv_obj_set_size(btn_left, 48, 44);
-    lv_obj_set_style_radius(btn_left, 8, 0);
-    lv_obj_align(btn_left, LV_ALIGN_CENTER, -110, 10);
-    lv_obj_add_event_cb(btn_left, OnPosLeft, LV_EVENT_CLICKED, page);
-    lv_obj_t* bl = lv_label_create(btn_left);
-    lv_obj_set_style_text_font(bl, text_font, 0);
-    lv_label_set_text(bl, "<");
-    lv_obj_center(bl);
-
-    lv_obj_t* btn_right = lv_btn_create(page);
-    lv_obj_set_size(btn_right, 48, 44);
-    lv_obj_set_style_radius(btn_right, 8, 0);
-    lv_obj_align(btn_right, LV_ALIGN_CENTER, 110, 10);
-    lv_obj_add_event_cb(btn_right, OnPosRight, LV_EVENT_CLICKED, page);
-    lv_obj_t* br = lv_label_create(btn_right);
-    lv_obj_set_style_text_font(br, text_font, 0);
-    lv_label_set_text(br, ">");
-    lv_obj_center(br);
-
-    // ---- Row: Del + Connect ----
-    lv_obj_t* btn_back = lv_btn_create(page);
-    lv_obj_set_size(btn_back, 72, 44);
-    lv_obj_set_style_radius(btn_back, 8, 0);
-    lv_obj_align(btn_back, LV_ALIGN_BOTTOM_MID, -60, -56);
-    lv_obj_add_event_cb(btn_back, OnBackspace, LV_EVENT_CLICKED, page);
-    lv_obj_t* bb = lv_label_create(btn_back);
-    lv_obj_set_style_text_font(bb, text_font, 0);
-    lv_label_set_text(bb, "Del");
-    lv_obj_center(bb);
+    // ---- Bottom buttons (fixed, below scroll area) ----
+    int btn_row_y = LV_VER_RES - 110;
+    lv_obj_t* btn_del = lv_btn_create(page);
+    lv_obj_set_size(btn_del, 90, 44);
+    lv_obj_set_style_radius(btn_del, 8, 0);
+    lv_obj_set_pos(btn_del, LV_HOR_RES / 2 - 140, btn_row_y);
+    lv_obj_add_event_cb(btn_del, OnBackspace, LV_EVENT_CLICKED, page);
+    lv_obj_t* bd = lv_label_create(btn_del);
+    lv_obj_set_style_text_font(bd, text_font, 0);
+    lv_label_set_text(bd, "Del");
+    lv_obj_center(bd);
 
     lv_obj_t* btn_connect = lv_btn_create(page);
-    lv_obj_set_size(btn_connect, 90, 44);
+    lv_obj_set_size(btn_connect, 110, 44);
     lv_obj_set_style_radius(btn_connect, 8, 0);
-    lv_obj_align(btn_connect, LV_ALIGN_BOTTOM_MID, 60, -56);
+    lv_obj_set_pos(btn_connect, LV_HOR_RES / 2 + 40, btn_row_y);
     lv_obj_add_event_cb(btn_connect, OnConnect, LV_EVENT_CLICKED, page);
     lv_obj_t* bc = lv_label_create(btn_connect);
     lv_obj_set_style_text_font(bc, text_font, 0);
     lv_label_set_text(bc, "Connect");
     lv_obj_center(bc);
 
-    // Cancel — bottom center, below Del/Connect
+    // Back
     lv_obj_t* btn_cancel = lv_btn_create(page);
-    lv_obj_set_size(btn_cancel, 80, 40);
+    lv_obj_set_size(btn_cancel, 80, 38);
     lv_obj_set_style_radius(btn_cancel, 8, 0);
-    lv_obj_align(btn_cancel, LV_ALIGN_BOTTOM_MID, 0, -12);
+    lv_obj_set_pos(btn_cancel, LV_HOR_RES / 2 - 40, btn_row_y + 52);
     lv_obj_add_event_cb(btn_cancel, OnCancelPassword, LV_EVENT_CLICKED, page);
     lv_obj_t* bca = lv_label_create(btn_cancel);
     lv_obj_set_style_text_font(bca, text_font, 0);
@@ -398,28 +384,11 @@ void WifiListDisplay::OnCharSelected(lv_event_t* e) {
     char selected = lv_label_get_text(label)[0];
 
     int pw_len = strlen(data->password);
-    if (data->cursor_pos >= pw_len || data->cursor_pos >= 63) {
-        data->password[pw_len] = selected; data->password[pw_len + 1] = '\0';
-    } else {
-        data->password[data->cursor_pos] = selected;
-    }
-    UpdatePasswordDisplay(page);
-}
-
-void WifiListDisplay::OnPosLeft(lv_event_t* e) {
-    auto* page = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
-    auto* data = static_cast<PasswordPageData*>(lv_obj_get_user_data(page));
-    if (!data) return;
-    if (data->cursor_pos > 0) data->cursor_pos--;
-    UpdatePasswordDisplay(page);
-}
-
-void WifiListDisplay::OnPosRight(lv_event_t* e) {
-    auto* page = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
-    auto* data = static_cast<PasswordPageData*>(lv_obj_get_user_data(page));
-    if (!data) return;
-    int pw_len = strlen(data->password);
-    if (data->cursor_pos < pw_len || data->cursor_pos < 63) data->cursor_pos++;
+    if (pw_len >= 63) return;
+    // Insert at cursor, auto-advance cursor
+    memmove(&data->password[data->cursor_pos + 1], &data->password[data->cursor_pos], pw_len - data->cursor_pos + 1);
+    data->password[data->cursor_pos] = selected;
+    data->cursor_pos++;
     UpdatePasswordDisplay(page);
 }
 
@@ -427,11 +396,11 @@ void WifiListDisplay::OnBackspace(lv_event_t* e) {
     auto* page = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
     auto* data = static_cast<PasswordPageData*>(lv_obj_get_user_data(page));
     if (!data) return;
-    int pw_len = strlen(data->password);
-    if (pw_len > 0 && data->cursor_pos < pw_len) {
+    // Move cursor left then delete character to the left
+    if (data->cursor_pos > 0) {
+        data->cursor_pos--;
+        int pw_len = strlen(data->password);
         memmove(&data->password[data->cursor_pos], &data->password[data->cursor_pos + 1], pw_len - data->cursor_pos);
-        if (data->cursor_pos >= (int)strlen(data->password))
-            data->cursor_pos = std::max(0, (int)strlen(data->password) - 1);
     }
     UpdatePasswordDisplay(page);
 }
@@ -439,10 +408,7 @@ void WifiListDisplay::OnBackspace(lv_event_t* e) {
 void WifiListDisplay::OnConnect(lv_event_t* e) {
     auto* page = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
     auto* data = static_cast<PasswordPageData*>(lv_obj_get_user_data(page));
-    if (!data || strlen(data->password) < 8) {
-        if (data) lv_label_set_text(data->status_label, "Need 8+ characters");
-        return;
-    }
+    if (!data || strlen(data->password) < 8) return;
     // Hide pages immediately, defer WiFi ops to main task
     lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
     if (data->list_page_ref) lv_obj_add_flag(data->list_page_ref, LV_OBJ_FLAG_HIDDEN);
@@ -452,9 +418,7 @@ void WifiListDisplay::OnConnect(lv_event_t* e) {
     Application::GetInstance().Schedule([ssid_copy, pw_copy]() {
         auto* board = static_cast<WifiBoard*>(&Board::GetInstance());
         if (board->ConnectToWifi(ssid_copy, pw_copy)) {
-            auto* display = static_cast<LcdDisplay*>(Board::GetInstance().GetDisplay());
-            display->HideWifiListPage();
-            Application::GetInstance().Alert("WiFi", "Connecting...", "", Lang::Sounds::OGG_SUCCESS);
+            Application::GetInstance().Alert("WiFi", "Saving & Rebooting...", "", Lang::Sounds::OGG_SUCCESS);
         }
     });
 }

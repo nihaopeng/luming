@@ -27,9 +27,7 @@ public:
         int cursor_pos;
         lv_obj_t* ssid_label;
         lv_obj_t* password_label;
-        lv_obj_t* status_label;
         lv_obj_t* list_page_ref;
-        lv_obj_t* char_list;
         lv_obj_t* char_buttons[72];
     };
 
@@ -44,8 +42,6 @@ private:
     static void OnClearButtonClicked(lv_event_t* e);
 
     static void OnCharSelected(lv_event_t* e);
-    static void OnPosLeft(lv_event_t* e);
-    static void OnPosRight(lv_event_t* e);
     static void OnBackspace(lv_event_t* e);
     static void OnConnect(lv_event_t* e);
     static void OnCancelPassword(lv_event_t* e);
