@@ -29,6 +29,8 @@ python scripts/spiffs_assets/build.py --wakenet_model managed_components/espress
 
 copy /y scripts\spiffs_assets\build\assets.bin build\generated_assets.bin
 
+copy /y assets.bin build\generated_assets.bin
+
 ## 编译且烧录
 idf.py -p COM3 flash
 

@@ -2,6 +2,8 @@
 #include "menstrual_reminder.h"
 #include "assets/lang_config.h"
 #include "application.h"
+#include "board.h"
+#include "lvgl_theme.h"
 
 #include <esp_log.h>
 #include <cstdio>
@@ -31,10 +33,9 @@ void MenstrualDisplayHelper::OnConfirmButtonClicked(lv_event_t* e) {
 
     data->reminder->MarkTodayAsPeriodStart();
 
-    auto& app = Application::GetInstance();
-    app.Alert(Lang::Strings::MENSTRUAL_REMINDER,
-              Lang::Strings::MENSTRUAL_PERIOD_START_CONFIRMED,
-              "", Lang::Sounds::OGG_SUCCESS);
+    // Visual feedback: change button text briefly
+    lv_obj_t* confirm_label = lv_obj_get_child(btn, 0);
+    if (confirm_label) lv_label_set_text(confirm_label, "OK!");
 
     RefreshMenstrualPage(page, data->reminder);
 }
@@ -66,7 +67,10 @@ void MenstrualDisplayHelper::OnPeriodAdjustClicked(lv_event_t* e) {
 }
 
 lv_obj_t* MenstrualDisplayHelper::CreateMenstrualPage(lv_obj_t* parent, MenstrualReminder* reminder) {
-    auto* text_font = &BUILTIN_TEXT_FONT;
+    // Use the theme's font (may be SPIFFS-loaded from assets.bin, e.g. font_puhui_common_20_4)
+    auto display = Board::GetInstance().GetDisplay();
+    auto* theme = static_cast<LvglTheme*>(display->GetTheme());
+    auto* text_font = theme ? theme->text_font()->font() : &BUILTIN_TEXT_FONT;
 
     lv_obj_t* page = lv_obj_create(parent);
     lv_obj_set_size(page, lv_pct(100), lv_pct(100));
@@ -81,40 +85,37 @@ lv_obj_t* MenstrualDisplayHelper::CreateMenstrualPage(lv_obj_t* parent, Menstrua
     data->reminder = reminder;
     lv_obj_set_user_data(page, data);
 
-    // Layout tuned for 466x466 round display (usable center ~350px diameter)
-    // Title
+    // === Top: title + status ===
     lv_obj_t* title = lv_label_create(page);
     lv_obj_set_style_text_font(title, text_font, 0);
     lv_label_set_text(title, Lang::Strings::MENSTRUAL_REMINDER);
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 40);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 32);
 
-    // Status line — allow 2-line wrap for long Chinese strings
     data->status_label = lv_label_create(page);
     lv_obj_set_style_text_font(data->status_label, text_font, 0);
     lv_obj_set_width(data->status_label, lv_pct(82));
     lv_obj_set_style_text_align(data->status_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(data->status_label, LV_LABEL_LONG_WRAP);
-    lv_obj_align(data->status_label, LV_ALIGN_TOP_MID, 0, 80);
+    lv_obj_align(data->status_label, LV_ALIGN_TOP_MID, 0, 68);
 
-    // Next period
-    data->next_period_label = lv_label_create(page);
-    lv_obj_set_style_text_font(data->next_period_label, text_font, 0);
-    lv_obj_set_width(data->next_period_label, lv_pct(82));
-    lv_obj_set_style_text_align(data->next_period_label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(data->next_period_label, LV_ALIGN_CENTER, 0, -56);
-
-    // Last period
+    // === Center: info + big action button ===
     data->last_period_label = lv_label_create(page);
     lv_obj_set_style_text_font(data->last_period_label, text_font, 0);
     lv_obj_set_width(data->last_period_label, lv_pct(82));
     lv_obj_set_style_text_align(data->last_period_label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(data->last_period_label, LV_ALIGN_CENTER, 0, -20);
+    lv_obj_align(data->last_period_label, LV_ALIGN_CENTER, 0, -64);
 
-    // Confirm button — auto-width to fit Chinese text, never clip
+    data->next_period_label = lv_label_create(page);
+    lv_obj_set_style_text_font(data->next_period_label, text_font, 0);
+    lv_obj_set_width(data->next_period_label, lv_pct(82));
+    lv_obj_set_style_text_align(data->next_period_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(data->next_period_label, LV_ALIGN_CENTER, 0, -26);
+
+    // Big confirm button
     lv_obj_t* confirm_btn = lv_btn_create(page);
-    lv_obj_set_height(confirm_btn, 50);
-    lv_obj_set_style_radius(confirm_btn, 12, 0);
-    lv_obj_set_style_pad_hor(confirm_btn, 20, 0);
+    lv_obj_set_height(confirm_btn, 52);
+    lv_obj_set_style_radius(confirm_btn, 14, 0);
+    lv_obj_set_style_pad_hor(confirm_btn, 24, 0);
     lv_obj_align(confirm_btn, LV_ALIGN_CENTER, 0, 22);
     lv_obj_add_event_cb(confirm_btn, OnConfirmButtonClicked, LV_EVENT_CLICKED, nullptr);
 
@@ -123,80 +124,80 @@ lv_obj_t* MenstrualDisplayHelper::CreateMenstrualPage(lv_obj_t* parent, Menstrua
     lv_label_set_text(btn_label, Lang::Strings::MENSTRUAL_TODAY_IS_PERIOD);
     lv_obj_center(btn_label);
 
-    // ---- Settings rows (moved higher to stay inside circle) ----
-    // Cycle row
+    // === Bottom: settings ===
+    // Cycle:  [-]  28d  [+]
     lv_obj_t* cycle_row = lv_obj_create(page);
-    lv_obj_set_size(cycle_row, lv_pct(75), 38);
+    lv_obj_set_size(cycle_row, lv_pct(78), 42);
     lv_obj_set_style_bg_opa(cycle_row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(cycle_row, 0, 0);
     lv_obj_set_style_pad_all(cycle_row, 0, 0);
-    lv_obj_align(cycle_row, LV_ALIGN_CENTER, 0, 80);
+    lv_obj_align(cycle_row, LV_ALIGN_CENTER, 0, 90);
 
-    lv_obj_t* cycle_minus = lv_btn_create(cycle_row);
-    lv_obj_set_size(cycle_minus, 44, 34);
-    lv_obj_set_style_radius(cycle_minus, 8, 0);
-    lv_obj_add_event_cb(cycle_minus, OnCycleAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(-1));
-    lv_obj_align(cycle_minus, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_t* minus1 = lv_label_create(cycle_minus);
-    lv_obj_set_style_text_font(minus1, text_font, 0);
-    lv_label_set_text(minus1, "-");
-    lv_obj_center(minus1);
+    lv_obj_t* c_minus = lv_btn_create(cycle_row);
+    lv_obj_set_size(c_minus, 50, 38);
+    lv_obj_set_style_radius(c_minus, 10, 0);
+    lv_obj_add_event_cb(c_minus, OnCycleAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(-1));
+    lv_obj_align(c_minus, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_t* cm = lv_label_create(c_minus);
+    lv_obj_set_style_text_font(cm, text_font, 0);
+    lv_label_set_text(cm, "-");
+    lv_obj_center(cm);
 
-    lv_obj_t* cycle_title = lv_label_create(cycle_row);
-    lv_obj_set_style_text_font(cycle_title, text_font, 0);
-    lv_label_set_text(cycle_title, Lang::Strings::MENSTRUAL_CYCLE_LENGTH);
-    lv_obj_align(cycle_title, LV_ALIGN_LEFT_MID, 52, 0);
+    lv_obj_t* ct = lv_label_create(cycle_row);
+    lv_obj_set_style_text_font(ct, text_font, 0);
+    lv_label_set_text(ct, Lang::Strings::MENSTRUAL_CYCLE_LENGTH);
+    lv_obj_align(ct, LV_ALIGN_CENTER, -18, 0);
 
     data->cycle_label = lv_label_create(cycle_row);
     lv_obj_set_style_text_font(data->cycle_label, text_font, 0);
-    lv_obj_align(data->cycle_label, LV_ALIGN_RIGHT_MID, -52, 0);
+    lv_obj_align(data->cycle_label, LV_ALIGN_CENTER, 18, 0);
 
-    lv_obj_t* cycle_plus = lv_btn_create(cycle_row);
-    lv_obj_set_size(cycle_plus, 44, 34);
-    lv_obj_set_style_radius(cycle_plus, 8, 0);
-    lv_obj_add_event_cb(cycle_plus, OnCycleAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(1));
-    lv_obj_align(cycle_plus, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_t* plus1 = lv_label_create(cycle_plus);
-    lv_obj_set_style_text_font(plus1, text_font, 0);
-    lv_label_set_text(plus1, "+");
-    lv_obj_center(plus1);
+    lv_obj_t* c_plus = lv_btn_create(cycle_row);
+    lv_obj_set_size(c_plus, 50, 38);
+    lv_obj_set_style_radius(c_plus, 10, 0);
+    lv_obj_add_event_cb(c_plus, OnCycleAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(1));
+    lv_obj_align(c_plus, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_t* cp = lv_label_create(c_plus);
+    lv_obj_set_style_text_font(cp, text_font, 0);
+    lv_label_set_text(cp, "+");
+    lv_obj_center(cp);
 
-    // Period row
+    // Period:  [-]  5d  [+]
     lv_obj_t* period_row = lv_obj_create(page);
-    lv_obj_set_size(period_row, lv_pct(75), 38);
+    lv_obj_set_size(period_row, lv_pct(78), 42);
     lv_obj_set_style_bg_opa(period_row, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(period_row, 0, 0);
     lv_obj_set_style_pad_all(period_row, 0, 0);
-    lv_obj_align(period_row, LV_ALIGN_CENTER, 0, 128);
+    lv_obj_align(period_row, LV_ALIGN_CENTER, 0, 140);
 
-    lv_obj_t* period_minus = lv_btn_create(period_row);
-    lv_obj_set_size(period_minus, 44, 34);
-    lv_obj_set_style_radius(period_minus, 8, 0);
-    lv_obj_add_event_cb(period_minus, OnPeriodAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(-1));
-    lv_obj_align(period_minus, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_t* minus2 = lv_label_create(period_minus);
-    lv_obj_set_style_text_font(minus2, text_font, 0);
-    lv_label_set_text(minus2, "-");
-    lv_obj_center(minus2);
+    lv_obj_t* p_minus = lv_btn_create(period_row);
+    lv_obj_set_size(p_minus, 50, 38);
+    lv_obj_set_style_radius(p_minus, 10, 0);
+    lv_obj_add_event_cb(p_minus, OnPeriodAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(-1));
+    lv_obj_align(p_minus, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_t* pm = lv_label_create(p_minus);
+    lv_obj_set_style_text_font(pm, text_font, 0);
+    lv_label_set_text(pm, "-");
+    lv_obj_center(pm);
 
-    lv_obj_t* period_title = lv_label_create(period_row);
-    lv_obj_set_style_text_font(period_title, text_font, 0);
-    lv_label_set_text(period_title, Lang::Strings::MENSTRUAL_PERIOD_LENGTH);
-    lv_obj_align(period_title, LV_ALIGN_LEFT_MID, 52, 0);
+    lv_obj_t* pt = lv_label_create(period_row);
+    lv_obj_set_style_text_font(pt, text_font, 0);
+    lv_label_set_text(pt, Lang::Strings::MENSTRUAL_PERIOD_LENGTH);
+    lv_obj_align(pt, LV_ALIGN_CENTER, -18, 0);
 
     data->period_label = lv_label_create(period_row);
     lv_obj_set_style_text_font(data->period_label, text_font, 0);
-    lv_obj_align(data->period_label, LV_ALIGN_RIGHT_MID, -52, 0);
+    lv_obj_align(data->period_label, LV_ALIGN_CENTER, 18, 0);
 
-    lv_obj_t* period_plus = lv_btn_create(period_row);
-    lv_obj_set_size(period_plus, 44, 34);
-    lv_obj_set_style_radius(period_plus, 8, 0);
-    lv_obj_add_event_cb(period_plus, OnPeriodAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(1));
-    lv_obj_align(period_plus, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_t* plus2 = lv_label_create(period_plus);
-    lv_obj_set_style_text_font(plus2, text_font, 0);
-    lv_label_set_text(plus2, "+");
-    lv_obj_center(plus2);
+    lv_obj_t* p_plus = lv_btn_create(period_row);
+    lv_obj_set_size(p_plus, 50, 38);
+    lv_obj_set_style_radius(p_plus, 10, 0);
+    lv_obj_add_event_cb(p_plus, OnPeriodAdjustClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(1));
+    lv_obj_align(p_plus, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_t* pp = lv_label_create(p_plus);
+    lv_obj_set_style_text_font(pp, text_font, 0);
+    lv_label_set_text(pp, "+");
+    lv_obj_center(pp);
 
     RefreshMenstrualPage(page, reminder);
     return page;
@@ -233,8 +234,8 @@ void MenstrualDisplayHelper::RefreshMenstrualPage(lv_obj_t* page, MenstrualRemin
     lv_label_set_text(data->last_period_label, last_buf);
 
     char buf[16];
-    snprintf(buf, sizeof(buf), "%d", reminder->GetCycleLength());
+    snprintf(buf, sizeof(buf), "%dd", reminder->GetCycleLength());
     lv_label_set_text(data->cycle_label, buf);
-    snprintf(buf, sizeof(buf), "%d", reminder->GetPeriodLength());
+    snprintf(buf, sizeof(buf), "%dd", reminder->GetPeriodLength());
     lv_label_set_text(data->period_label, buf);
 }

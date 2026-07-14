@@ -2,6 +2,7 @@
 #include "board.h"
 #include "display.h"
 #include "lcd_display.h"
+#include "lvgl_theme.h"
 #include "wifi_board.h"
 #include "application.h"
 #include "assets/lang_config.h"
@@ -37,7 +38,9 @@ static bool wifi_is_open(wifi_auth_mode_t auth) {
 // ---- WiFi List Page ----
 
 lv_obj_t* WifiListDisplay::CreateWifiListPage(lv_obj_t* parent) {
-    auto* text_font = &BUILTIN_TEXT_FONT;
+    auto display = Board::GetInstance().GetDisplay();
+    auto* theme = static_cast<LvglTheme*>(display->GetTheme());
+    auto* text_font = theme ? theme->text_font()->font() : &BUILTIN_TEXT_FONT;
 
     lv_obj_t* page = lv_obj_create(parent);
     lv_obj_set_size(page, lv_pct(100), lv_pct(100));
@@ -242,7 +245,9 @@ void WifiListDisplay::OnSsidClicked(lv_event_t* e) {
 // ---- Password Input Page ----
 
 lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::string& ssid) {
-    auto* text_font = &BUILTIN_TEXT_FONT;
+    auto display = Board::GetInstance().GetDisplay();
+    auto* theme = static_cast<LvglTheme*>(display->GetTheme());
+    auto* text_font = theme ? theme->text_font()->font() : &BUILTIN_TEXT_FONT;
 
     lv_obj_t* page = lv_obj_create(parent);
     lv_obj_set_size(page, lv_pct(100), lv_pct(100));
