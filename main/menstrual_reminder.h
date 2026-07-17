@@ -15,68 +15,39 @@ public:
     MenstrualReminder(const MenstrualReminder&) = delete;
     MenstrualReminder& operator=(const MenstrualReminder&) = delete;
 
-    /**
-     * Initialize the reminder module, loading settings and history from NVS
-     */
     void Initialize();
 
-    /**
-     * Mark today as the start of a period
-     */
+    /** Record today as period start — always overwrites (anti-mistouch:
+     *  user can re-click to reset). Resets period_end to 0. */
     void MarkTodayAsPeriodStart();
 
-    /**
-     * Check if today is a period start day (user already confirmed)
-     */
-    bool IsTodayMarked() const;
+    /** Record today as period end — completes the current period.
+     *  Safe to call multiple times (last call wins). */
+    void MarkTodayAsPeriodEnd();
 
-    /**
-     * Set/Get menstrual cycle length (default 28 days)
-     */
-    void SetCycleLength(int days);
-    int GetCycleLength() const { return cycle_length_; }
+    /** Check if a period is currently active (started, not yet ended) */
+    bool IsPeriodActive() const;
 
-    /**
-     * Set/Get period duration (default 5 days)
-     */
-    void SetPeriodLength(int days);
-    int GetPeriodLength() const { return period_length_; }
+    /** Auto-calculated average cycle length from history (default 28) */
+    int GetCycleLength() const;
 
-    /**
-     * Check if today is within an active period
-     */
-    bool IsPeriodDay();
+    /** Period duration: if end is recorded → end-start+1, else fixed 5 */
+    int GetPeriodLength() const;
 
-    /**
-     * Check if today is the predicted next period start day (for reminders)
-     */
-    bool ShouldRemindToday();
-
-    /**
-     * Get days until the next predicted period
-     */
-    int DaysUntilNextPeriod();
-
-    /**
-     * Get the predicted next period date as a formatted string
-     */
-    std::string GetNextPeriodDateStr();
-
-    /**
-     * Called every clock tick (1Hz) to check if a reminder should be triggered.
-     * Returns true if a reminder was triggered this call.
-     */
+    bool IsPeriodDay() const;
+    bool ShouldRemindToday() const;
+    int DaysUntilNextPeriod() const;
+    std::string GetNextPeriodDateStr() const;
     bool CheckAndRemind();
 
-    /**
-     * Get the last period start date as a formatted string
-     */
-    std::string GetLastPeriodDateStr();
+    /** Return last period range: "YYYY-MM-DD ~ YYYY-MM-DD" if complete,
+     *  otherwise just the start date, or "--" if never recorded. */
+    std::string GetLastPeriodDateStr() const;
 
-    /**
-     * Check if today's reminder has already been shown
-     */
-    bool ReminderAlreadyShownToday();
+    bool ReminderAlreadyShownToday() const;
+
+    /** Return JSON string for MCP tool: last, next, cycle, count */
+    std::string GetStatusJson();
 
 private:
     MenstrualReminder();
@@ -87,17 +58,15 @@ private:
     void LoadHistory();
     void SaveHistory();
 
-    // Get current date as days since epoch (for easy comparison)
     int GetTodayDays() const;
-    // Convert days-since-epoch to YYYY-MM-DD string
     std::string DaysToDateStr(int days) const;
+    int CalcCycleLength() const;
 
-    int cycle_length_ = 28;       // Default cycle length in days
-    int period_length_ = 5;       // Default period duration in days
-    int last_period_start_days_ = 0;  // Days since epoch of last period start
-    std::vector<int> period_history_; // History of period start dates (days since epoch)
-    int last_reminder_day_ = 0;   // Last day a reminder was shown (to avoid duplicates)
+    int last_period_start_days_ = 0;
+    int period_end_days_ = 0;         // 0 = period not yet ended
+    std::vector<int> period_history_; // start dates (newest first)
+    int last_reminder_day_ = 0;
     bool initialized_ = false;
 };
 
-#endif // MENSTRUAL_REMINDER_H
+#endif

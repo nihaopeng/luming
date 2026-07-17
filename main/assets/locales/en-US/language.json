@@ -62,6 +62,7 @@
         "MENSTRUAL_DAYS": "days",
         "MENSTRUAL_CYCLE_LENGTH": "Cycle Length",
         "MENSTRUAL_PERIOD_LENGTH": "Period Length",
-        "MENSTRUAL_REMINDER_MSG": "Your period may start today based on prediction"
+        "MENSTRUAL_REMINDER_MSG": "Your period may start today based on prediction",
+        "MENSTRUAL_PERIOD_END": "Period Ended Today"
     }
 }

@@ -3,6 +3,7 @@
 #include "settings.h"
 #include "lvgl_theme.h"
 #include "assets/lang_config.h"
+#include "application.h"
 #include "menstrual_reminder.h"
 #include "menstrual_display_helper.h"
 #include "wifi_list_display.h"
@@ -60,9 +61,25 @@ void LcdDisplay::InitializeLcdThemes() {
     dark_theme->set_icon_font(icon_font);
     dark_theme->set_large_icon_font(large_icon_font);
 
+    // blush theme — warm pink, for her
+    auto blush_theme = new LvglTheme("blush");
+    blush_theme->set_background_color(lv_color_hex(0xFFF0F5));
+    blush_theme->set_text_color(lv_color_hex(0x8B3A62));
+    blush_theme->set_chat_background_color(lv_color_hex(0xFFE4E8));
+    blush_theme->set_user_bubble_color(lv_color_hex(0xFFB6C1));
+    blush_theme->set_assistant_bubble_color(lv_color_hex(0xFFF0F5));
+    blush_theme->set_system_bubble_color(lv_color_hex(0xFFFFFF));
+    blush_theme->set_system_text_color(lv_color_hex(0x8B3A62));
+    blush_theme->set_border_color(lv_color_hex(0xFFB6C1));
+    blush_theme->set_low_battery_color(lv_color_hex(0xE75480));
+    blush_theme->set_text_font(text_font);
+    blush_theme->set_icon_font(icon_font);
+    blush_theme->set_large_icon_font(large_icon_font);
+
     auto& theme_manager = LvglThemeManager::GetInstance();
     theme_manager.RegisterTheme("light", light_theme);
     theme_manager.RegisterTheme("dark", dark_theme);
+    theme_manager.RegisterTheme("blush", blush_theme);
 }
 
 LcdDisplay::LcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel, int width, int height)
@@ -75,7 +92,7 @@ LcdDisplay::LcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_
 
     // Load theme from settings
     Settings settings("display", false);
-    std::string theme_name = settings.GetString("theme", "light");
+    std::string theme_name = settings.GetString("theme", "blush");
     current_theme_ = LvglThemeManager::GetInstance().GetTheme(theme_name);
 
     // Create a timer to hide the preview image
@@ -1338,6 +1355,16 @@ void LcdDisplay::ShowMenstrualPage() {
 
     lv_obj_remove_flag(menstrual_page_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(menstrual_page_);
+
+    // Explicitly set the font on the page so its children inherit the
+    // current theme font.  This is needed because assets.Apply() may
+    // change the screen font during activation, and the inheritance
+    // chain (screen → page → labels) is not always refreshed reliably.
+    auto* lvgl_theme = static_cast<LvglTheme*>(current_theme_);
+    if (lvgl_theme && lvgl_theme->text_font()) {
+        lv_obj_set_style_text_font(menstrual_page_, lvgl_theme->text_font()->font(), 0);
+    }
+
     MenstrualDisplayHelper::RefreshMenstrualPage(menstrual_page_, &MenstrualReminder::GetInstance());
 }
 
@@ -1358,8 +1385,23 @@ void LcdDisplay::HideMenstrualPage() {
         lv_obj_remove_flag(status_bar_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(status_bar_);
     }
-    if (bottom_bar_ != nullptr) lv_obj_remove_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+    if (bottom_bar_ != nullptr) {
+        lv_obj_remove_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+        // Ensure bottom bar is hidden — it may have been shown by Alert()
+        // while the menstrual page was open
+        lv_obj_add_flag(bottom_bar_, LV_OBJ_FLAG_HIDDEN);
+    }
     if (emoji_box_ != nullptr) lv_obj_remove_flag(emoji_box_, LV_OBJ_FLAG_HIDDEN);
+
+    // Restore proper idle state — Alert() calls while the menstrual page was
+    // open may have overwritten the status label
+    if (Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
+        SetStatus(Lang::Strings::STANDBY);
+        SetEmotion("neutral");
+        if (chat_message_label_ != nullptr) {
+            lv_label_set_text(chat_message_label_, "");
+        }
+    }
 }
 
 bool LcdDisplay::IsMenstrualPageVisible() {
@@ -1393,6 +1435,12 @@ void LcdDisplay::ShowWifiListPage() {
 
     lv_obj_remove_flag(wifi_list_page_, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(wifi_list_page_);
+
+    // Explicitly set font on the page so children inherit the current theme font
+    auto* lvgl_theme = static_cast<LvglTheme*>(current_theme_);
+    if (lvgl_theme && lvgl_theme->text_font()) {
+        lv_obj_set_style_text_font(wifi_list_page_, lvgl_theme->text_font()->font(), 0);
+    }
 }
 
 void LcdDisplay::HideWifiListPage() {

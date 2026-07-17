@@ -8,7 +8,7 @@ class MenstrualReminder;
 /**
  * Helper class to create menstrual reminder UI elements using LVGL.
  * All UI text uses Lang::Strings::* for i18n.
- * All fonts reuse existing BUILTIN_TEXT_FONT / BUILTIN_ICON_FONT — no new fonts.
+ * Fonts inherit from the page object (set by caller in ShowMenstrualPage).
  */
 class MenstrualDisplayHelper {
 public:
@@ -26,14 +26,16 @@ public:
     static void RefreshMenstrualPage(lv_obj_t* page, MenstrualReminder* reminder);
 
 private:
-    // Internal callback for period-start confirm button
-    static void OnConfirmButtonClicked(lv_event_t* e);
+    // "Period Started Today" button — always resets start to today
+    static void OnStartButtonClicked(lv_event_t* e);
 
-    // Internal callback for cycle +/- buttons
-    static void OnCycleAdjustClicked(lv_event_t* e);
+    // "Period Ended Today" button — records end date
+    static void OnEndButtonClicked(lv_event_t* e);
 
-    // Internal callback for period +/- buttons
-    static void OnPeriodAdjustClicked(lv_event_t* e);
+    // ---- deprecated / stubs (keep ABI compatible) ----
+    static void OnConfirmButtonClicked(lv_event_t* e) {}
+    static void OnCycleAdjustClicked(lv_event_t* e) {}
+    static void OnPeriodAdjustClicked(lv_event_t* e) {}
 };
 
 #endif // MENSTRUAL_DISPLAY_HELPER_H

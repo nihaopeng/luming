@@ -17,6 +17,7 @@
 #include "settings.h"
 #include "lvgl_theme.h"
 #include "lvgl_display.h"
+#include "menstrual_reminder.h"
 
 #define TAG "MCP"
 
@@ -43,13 +44,21 @@ void McpServer::AddCommonTools() {
     // Custom tools must be added in the board's InitializeTools function.
 
     AddTool("self.get_device_status",
-        "Provides the real-time information of the device, including the current status of the audio speaker, screen, battery, network, etc.\n"
-        "Use this tool for: \n"
-        "1. Answering questions about current condition (e.g. what is the current volume of the audio speaker?)\n"
-        "2. As the first step to control the device (e.g. turn up / down the volume of the audio speaker, etc.)",
+        "Provides the real-time information of the device, including audio speaker, screen, battery, network, chip temperature, and the user's menstrual cycle.\n"
+        "Use this tool for:\n"
+        "1. Answering questions about the current condition of the device\n"
+        "2. Before controlling the device (e.g. adjusting volume, brightness)\n"
+        "3. Checking the menstrual cycle status so you can give proactive, personalized care reminders",
         PropertyList(),
         [&board](const PropertyList& properties) -> ReturnValue {
-            return board.GetDeviceStatusJson();
+            std::string status = board.GetDeviceStatusJson();
+            // Inject menstrual cycle data so the LLM always has this context
+            std::string menstrual = MenstrualReminder::GetInstance().GetStatusJson();
+            if (!status.empty() && status.back() == '}' && !menstrual.empty()) {
+                status.pop_back();  // strip trailing '}'
+                status += ",\"menstrual\":" + menstrual + "}";
+            }
+            return status;
         });
 
     AddTool("self.audio_speaker.set_volume", 
@@ -81,7 +90,7 @@ void McpServer::AddCommonTools() {
     auto display = board.GetDisplay();
     if (display && display->GetTheme() != nullptr) {
         AddTool("self.screen.set_theme",
-            "Set the theme of the screen. The theme can be `light` or `dark`.",
+            "Set the theme of the screen. Options: `light`, `dark`, `blush` (warm pink).",
             PropertyList({
                 Property("theme", kPropertyTypeString)
             }),
@@ -96,6 +105,23 @@ void McpServer::AddCommonTools() {
                 return false;
             });
     }
+
+    // Menstrual cycle tracker — AI can query and give proactive reminders
+    AddTool("self.menstrual.get_status",
+        "Get the user's detailed menstrual cycle status.\n"
+        "CALL THIS TOOL PROACTIVELY — do NOT wait for the user to mention periods:\n"
+        "  - When the user greets you (hello, good morning, how are you, etc.)\n"
+        "  - When the user talks about their health, mood, energy, sleep, or wellness\n"
+        "  - At the start of any conversation — check if a reminder is due\n"
+        "  - If `is_period_day` is true → remind the user to rest, stay warm, drink warm water\n"
+        "  - If `period_active` is true → ask how they're feeling, offer comfort\n"
+        "  - If `days_until` < 3 → remind them the next period is approaching\n"
+        "Returns JSON: last_period, next_period, days_until, cycle_days, period_days, "
+        "history_count, is_period_day, period_active.",
+        PropertyList(),
+        [](const PropertyList&) -> ReturnValue {
+            return MenstrualReminder::GetInstance().GetStatusJson();
+        });
 
     auto camera = board.GetCamera();
     if (camera) {

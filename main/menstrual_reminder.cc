@@ -7,39 +7,33 @@
 #include <esp_log.h>
 #include <ctime>
 #include <cstring>
+#include <cstdio>
 #include <algorithm>
 
 #define TAG "MenstrualReminder"
 
 static const char* NVS_NS = "menstrual";
-static const char* KEY_CYCLE_LENGTH = "cycle_len";
-static const char* KEY_PERIOD_LENGTH = "period_len";
-static const char* KEY_LAST_PERIOD = "last_period";
-static const char* KEY_HISTORY_COUNT = "hist_cnt";
-static const char* KEY_HISTORY_PREFIX = "hist_";
-static const char* KEY_LAST_REMINDER = "last_rem";
+static const char* KEY_LAST_PERIOD = "last_p";
+static const char* KEY_LAST_END    = "last_e";
+static const char* KEY_HISTORY_CNT = "hist_n";
+static const char* KEY_HISTORY_PFX = "h_";
+static const char* KEY_LAST_REM    = "rem";
 
-MenstrualReminder::MenstrualReminder() {
-}
-
-MenstrualReminder::~MenstrualReminder() {
-}
+MenstrualReminder::MenstrualReminder() {}
+MenstrualReminder::~MenstrualReminder() {}
 
 void MenstrualReminder::Initialize() {
     if (initialized_) return;
     initialized_ = true;
-
     LoadSettings();
     LoadHistory();
-
-    ESP_LOGI(TAG, "Initialized: cycle=%d days, period=%d days, last_period=%d",
-             cycle_length_, period_length_, last_period_start_days_);
+    ESP_LOGI(TAG, "Initialized: last=%d, end=%d, history=%d records, cycle=%d",
+             last_period_start_days_, period_end_days_,
+             (int)period_history_.size(), GetCycleLength());
 }
 
 int MenstrualReminder::GetTodayDays() const {
-    time_t now = time(nullptr);
-    // Days since epoch
-    return static_cast<int>(now / 86400);
+    return static_cast<int>(time(nullptr) / 86400);
 }
 
 std::string MenstrualReminder::DaysToDateStr(int days) const {
@@ -47,182 +41,201 @@ std::string MenstrualReminder::DaysToDateStr(int days) const {
     struct tm tm_info;
     localtime_r(&t, &tm_info);
     char buf[32];
-    int year = tm_info.tm_year + 1900;
-    int mon = tm_info.tm_mon + 1;
-    int mday = tm_info.tm_mday;
-    snprintf(buf, sizeof(buf), "%04d-%02d-%02d", year, mon, mday);
+    int y = tm_info.tm_year + 1900;
+    int m = tm_info.tm_mon + 1;
+    int d = tm_info.tm_mday;
+    snprintf(buf, sizeof(buf), "%04d-%02d-%02d", y, m, d);
     return std::string(buf);
 }
 
 void MenstrualReminder::LoadSettings() {
     Settings settings(NVS_NS, false);
-    cycle_length_ = settings.GetInt(KEY_CYCLE_LENGTH, 28);
-    period_length_ = settings.GetInt(KEY_PERIOD_LENGTH, 5);
     last_period_start_days_ = settings.GetInt(KEY_LAST_PERIOD, 0);
-    last_reminder_day_ = settings.GetInt(KEY_LAST_REMINDER, 0);
-
-    // Sanity checks
-    if (cycle_length_ < 20) cycle_length_ = 28;
-    if (cycle_length_ > 60) cycle_length_ = 28;
-    if (period_length_ < 1) period_length_ = 5;
-    if (period_length_ > 14) period_length_ = 5;
+    period_end_days_        = settings.GetInt(KEY_LAST_END, 0);
+    last_reminder_day_      = settings.GetInt(KEY_LAST_REM, 0);
 }
 
 void MenstrualReminder::SaveSettings() {
     Settings settings(NVS_NS, true);
-    settings.SetInt(KEY_CYCLE_LENGTH, cycle_length_);
-    settings.SetInt(KEY_PERIOD_LENGTH, period_length_);
     settings.SetInt(KEY_LAST_PERIOD, last_period_start_days_);
-    settings.SetInt(KEY_LAST_REMINDER, last_reminder_day_);
+    settings.SetInt(KEY_LAST_END,    period_end_days_);
+    settings.SetInt(KEY_LAST_REM,    last_reminder_day_);
 }
 
 void MenstrualReminder::LoadHistory() {
     Settings settings(NVS_NS, false);
-    int count = settings.GetInt(KEY_HISTORY_COUNT, 0);
+    int count = settings.GetInt(KEY_HISTORY_CNT, 0);
     period_history_.clear();
     for (int i = 0; i < count && i < 24; i++) {
         char key[16];
-        snprintf(key, sizeof(key), "%s%d", KEY_HISTORY_PREFIX, i);
+        snprintf(key, sizeof(key), "%s%d", KEY_HISTORY_PFX, i);
         int val = settings.GetInt(key, 0);
-        if (val > 0) {
-            period_history_.push_back(val);
-        }
+        if (val > 0) period_history_.push_back(val);
     }
-    // Keep sorted (newest first)
     std::sort(period_history_.begin(), period_history_.end(), std::greater<int>());
 }
 
 void MenstrualReminder::SaveHistory() {
     Settings settings(NVS_NS, true);
     int count = static_cast<int>(period_history_.size());
-    settings.SetInt(KEY_HISTORY_COUNT, count);
+    settings.SetInt(KEY_HISTORY_CNT, count);
     for (int i = 0; i < count && i < 24; i++) {
         char key[16];
-        snprintf(key, sizeof(key), "%s%d", KEY_HISTORY_PREFIX, i);
+        snprintf(key, sizeof(key), "%s%d", KEY_HISTORY_PFX, i);
         settings.SetInt(key, period_history_[i]);
     }
 }
 
-void MenstrualReminder::SetCycleLength(int days) {
-    if (days < 20) days = 20;
-    if (days > 60) days = 60;
-    cycle_length_ = days;
-    SaveSettings();
+int MenstrualReminder::CalcCycleLength() const {
+    if (period_history_.size() < 2) return 28;
+    int sum = 0, count = 0;
+    for (size_t i = 1; i < period_history_.size(); i++) {
+        int diff = period_history_[i - 1] - period_history_[i];
+        if (diff > 15 && diff < 60) { // sanity range
+            sum += diff;
+            count++;
+        }
+    }
+    return count > 0 ? sum / count : 28;
 }
 
-void MenstrualReminder::SetPeriodLength(int days) {
-    if (days < 1) days = 1;
-    if (days > 14) days = 14;
-    period_length_ = days;
-    SaveSettings();
+int MenstrualReminder::GetCycleLength() const {
+    return CalcCycleLength();
+}
+
+int MenstrualReminder::GetPeriodLength() const {
+    if (last_period_start_days_ > 0 && period_end_days_ > 0) {
+        int len = period_end_days_ - last_period_start_days_ + 1;
+        if (len >= 1 && len <= 14) return len; // sanity check
+    }
+    return 5; // default
 }
 
 void MenstrualReminder::MarkTodayAsPeriodStart() {
     int today = GetTodayDays();
 
-    // Don't record duplicate entries for the same day
-    if (!period_history_.empty() && period_history_[0] == today) {
-        ESP_LOGI(TAG, "Today already marked as period start");
-        return;
-    }
-
+    // Always reset start to today (anti-mistouch: user can re-click)
     last_period_start_days_ = today;
-    period_history_.insert(period_history_.begin(), today);
+    period_end_days_ = 0; // reset end — new period begins
 
-    // Keep maximum 24 history entries
-    if (period_history_.size() > 24) {
-        period_history_.pop_back();
+    // Add to history if not already the latest entry
+    if (period_history_.empty() || period_history_[0] != today) {
+        period_history_.insert(period_history_.begin(), today);
+        if (period_history_.size() > 24) period_history_.pop_back();
     }
 
     SaveSettings();
     SaveHistory();
 
-    ESP_LOGI(TAG, "Marked today (%s) as period start", DaysToDateStr(today).c_str());
+    int cycle = GetCycleLength();
+    ESP_LOGI(TAG, "Period start: %s, cycle=%d", DaysToDateStr(today).c_str(), cycle);
 }
 
-bool MenstrualReminder::IsTodayMarked() const {
-    int today = GetTodayDays();
-    return (last_period_start_days_ == today);
-}
-
-bool MenstrualReminder::IsPeriodDay() {
-    if (last_period_start_days_ == 0) return false;
-
-    int today = GetTodayDays();
-    int days_since_start = today - last_period_start_days_;
-
-    // Check if we're within the period window
-    if (days_since_start >= 0 && days_since_start < period_length_) {
-        return true;
+void MenstrualReminder::MarkTodayAsPeriodEnd() {
+    if (last_period_start_days_ == 0) {
+        ESP_LOGW(TAG, "Cannot end period — no start recorded");
+        return;
     }
 
-    // Also check if current day falls within any predicted period window
-    // in case today is a predicted period start day
-    return ShouldRemindToday();
-}
-
-bool MenstrualReminder::ShouldRemindToday() {
-    if (last_period_start_days_ == 0) return false;
-
     int today = GetTodayDays();
+    if (today < last_period_start_days_) {
+        ESP_LOGW(TAG, "Cannot end period — end date before start date");
+        return;
+    }
 
-    // Predicted next period: last_period_start + cycle_length
-    int next_period_days = last_period_start_days_ + cycle_length_;
+    period_end_days_ = today;
+    SaveSettings();
 
-    // Also check the cycle after that
-    int next_next_period_days = next_period_days + cycle_length_;
-
-    return (today == next_period_days || today == next_next_period_days);
+    int len = today - last_period_start_days_ + 1;
+    ESP_LOGI(TAG, "Period end: %s, duration=%d days",
+             DaysToDateStr(today).c_str(), len);
 }
 
-int MenstrualReminder::DaysUntilNextPeriod() {
+bool MenstrualReminder::IsPeriodActive() const {
+    if (last_period_start_days_ == 0) return false;
+    if (period_end_days_ > 0) return false; // already ended
+    return true;
+}
+
+bool MenstrualReminder::IsPeriodDay() const {
+    if (last_period_start_days_ == 0) return false;
+    int today = GetTodayDays();
+    if (today < last_period_start_days_) return false;
+
+    // If end is recorded, today must be ≤ end; otherwise use estimated end
+    int end = (period_end_days_ > 0)
+                  ? period_end_days_
+                  : last_period_start_days_ + GetPeriodLength() - 1;
+    return today <= end;
+}
+
+bool MenstrualReminder::ShouldRemindToday() const {
+    if (last_period_start_days_ == 0) return false;
+    int today = GetTodayDays();
+    int next = last_period_start_days_ + GetCycleLength();
+    return (today == next);
+}
+
+int MenstrualReminder::DaysUntilNextPeriod() const {
     if (last_period_start_days_ == 0) return -1;
-
     int today = GetTodayDays();
-    int next_period_days = last_period_start_days_ + cycle_length_;
+    int next = last_period_start_days_ + GetCycleLength();
+    while (next <= today) next += GetCycleLength();
+    return next - today;
+}
 
-    // If next period is in the past, calculate the one after
-    while (next_period_days <= today) {
-        next_period_days += cycle_length_;
+std::string MenstrualReminder::GetNextPeriodDateStr() const {
+    int d = DaysUntilNextPeriod();
+    return d >= 0 ? DaysToDateStr(GetTodayDays() + d) : "--";
+}
+
+std::string MenstrualReminder::GetLastPeriodDateStr() const {
+    if (last_period_start_days_ == 0) return "--";
+
+    if (period_end_days_ > 0) {
+        // Complete period — show range
+        return DaysToDateStr(last_period_start_days_) + " ~ "
+             + DaysToDateStr(period_end_days_);
     }
 
-    return next_period_days - today;
-}
-
-std::string MenstrualReminder::GetNextPeriodDateStr() {
-    int days_until = DaysUntilNextPeriod();
-    if (days_until < 0) return "--";
-    return DaysToDateStr(GetTodayDays() + days_until);
-}
-
-std::string MenstrualReminder::GetLastPeriodDateStr() {
-    if (last_period_start_days_ == 0) return "--";
+    // Only start recorded, period may still be ongoing
     return DaysToDateStr(last_period_start_days_);
 }
 
-bool MenstrualReminder::ReminderAlreadyShownToday() {
-    int today = GetTodayDays();
-    return (last_reminder_day_ == today);
+bool MenstrualReminder::ReminderAlreadyShownToday() const {
+    return last_reminder_day_ == GetTodayDays();
 }
 
 bool MenstrualReminder::CheckAndRemind() {
     if (!initialized_) return false;
-
-    // Only remind once per day
     if (ReminderAlreadyShownToday()) return false;
-
     if (!ShouldRemindToday()) return false;
 
-    // Mark reminder as shown
     last_reminder_day_ = GetTodayDays();
     SaveSettings();
 
-    // Trigger alert
-    auto& app = Application::GetInstance();
-    app.Alert(Lang::Strings::MENSTRUAL_REMINDER,
-              Lang::Strings::MENSTRUAL_REMINDER_MSG,
-              "", Lang::Sounds::OGG_VIBRATION);
+    Application::GetInstance().Alert(
+        Lang::Strings::MENSTRUAL_REMINDER,
+        Lang::Strings::MENSTRUAL_REMINDER_MSG,
+        "", Lang::Sounds::OGG_VIBRATION);
 
-    ESP_LOGI(TAG, "Reminder triggered for predicted period today");
+    ESP_LOGI(TAG, "Reminder triggered");
     return true;
+}
+
+std::string MenstrualReminder::GetStatusJson() {
+    char buf[256];
+    snprintf(buf, sizeof(buf),
+        "{\"last_period\":\"%s\",\"next_period\":\"%s\",\"days_until\":%d,"
+        "\"cycle_days\":%d,\"period_days\":%d,\"history_count\":%d,"
+        "\"is_period_day\":%s,\"period_active\":%s}",
+        GetLastPeriodDateStr().c_str(),
+        GetNextPeriodDateStr().c_str(),
+        DaysUntilNextPeriod(),
+        GetCycleLength(),
+        GetPeriodLength(),
+        (int)period_history_.size(),
+        IsPeriodDay() ? "true" : "false",
+        IsPeriodActive() ? "true" : "false");
+    return std::string(buf);
 }

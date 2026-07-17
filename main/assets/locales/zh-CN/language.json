@@ -62,6 +62,7 @@
         "MENSTRUAL_DAYS": "天",
         "MENSTRUAL_CYCLE_LENGTH": "月经周期",
         "MENSTRUAL_PERIOD_LENGTH": "经期天数",
-        "MENSTRUAL_REMINDER_MSG": "预计今天可能来月经，请留意"
+        "MENSTRUAL_REMINDER_MSG": "预计今天可能来月经，请留意",
+        "MENSTRUAL_PERIOD_END": "经期今天结束"
     }
 }

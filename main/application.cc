@@ -789,6 +789,9 @@ void Application::HandleWakeWordDetectedEvent() {
         return;
     }
 
+    // Wake display from sleep mode (restore brightness)
+    Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
+
     auto state = GetDeviceState();
     auto wake_word = audio_service_.GetLastWakeWord();
     ESP_LOGI(TAG, "Wake word detected: %s (state: %d)", wake_word.c_str(), (int)state);

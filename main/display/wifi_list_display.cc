@@ -2,7 +2,6 @@
 #include "board.h"
 #include "display.h"
 #include "lcd_display.h"
-#include "lvgl_theme.h"
 #include "wifi_board.h"
 #include "application.h"
 #include "assets/lang_config.h"
@@ -15,8 +14,6 @@
 #include <algorithm>
 
 #define TAG "WifiListDisp"
-
-LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
 
 const char* WifiListDisplay::PASSWORD_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*.-_";
 
@@ -38,9 +35,6 @@ static bool wifi_is_open(wifi_auth_mode_t auth) {
 // ---- WiFi List Page ----
 
 lv_obj_t* WifiListDisplay::CreateWifiListPage(lv_obj_t* parent) {
-    auto display = Board::GetInstance().GetDisplay();
-    auto* theme = static_cast<LvglTheme*>(display->GetTheme());
-    auto* text_font = theme ? theme->text_font()->font() : &BUILTIN_TEXT_FONT;
 
     lv_obj_t* page = lv_obj_create(parent);
     lv_obj_set_size(page, lv_pct(100), lv_pct(100));
@@ -56,13 +50,11 @@ lv_obj_t* WifiListDisplay::CreateWifiListPage(lv_obj_t* parent) {
 
     // Title — stay inside round area
     lv_obj_t* title = lv_label_create(page);
-    lv_obj_set_style_text_font(title, text_font, 0);
     lv_label_set_text(title, "WiFi Networks");
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
 
     // Status
     data->status_label = lv_label_create(page);
-    lv_obj_set_style_text_font(data->status_label, text_font, 0);
     lv_obj_set_width(data->status_label, lv_pct(80));
     lv_obj_set_style_text_align(data->status_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(data->status_label, "Press [Scan] to search");
@@ -88,7 +80,6 @@ lv_obj_t* WifiListDisplay::CreateWifiListPage(lv_obj_t* parent) {
         lv_obj_set_pos(btn, 0, i * 36);
 
         lv_obj_t* label = lv_label_create(btn);
-        lv_obj_set_style_text_font(label, text_font, 0);
         lv_obj_set_width(label, lv_pct(100));
         lv_label_set_long_mode(label, LV_LABEL_LONG_SCROLL_CIRCULAR);
         lv_obj_align(label, LV_ALIGN_LEFT_MID, 4, 0);
@@ -104,7 +95,6 @@ lv_obj_t* WifiListDisplay::CreateWifiListPage(lv_obj_t* parent) {
     lv_obj_add_event_cb(data->scan_btn, OnScanButtonClicked, LV_EVENT_CLICKED, page);
 
     lv_obj_t* scan_label = lv_label_create(data->scan_btn);
-    lv_obj_set_style_text_font(scan_label, text_font, 0);
     lv_label_set_text(scan_label, "Scan");
     lv_obj_center(scan_label);
 
@@ -116,7 +106,6 @@ lv_obj_t* WifiListDisplay::CreateWifiListPage(lv_obj_t* parent) {
     lv_obj_add_event_cb(clear_btn, OnClearButtonClicked, LV_EVENT_CLICKED, page);
 
     lv_obj_t* clear_label = lv_label_create(clear_btn);
-    lv_obj_set_style_text_font(clear_label, text_font, 0);
     lv_label_set_text(clear_label, "Clear");
     lv_obj_center(clear_label);
 
@@ -245,9 +234,6 @@ void WifiListDisplay::OnSsidClicked(lv_event_t* e) {
 // ---- Password Input Page ----
 
 lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::string& ssid) {
-    auto display = Board::GetInstance().GetDisplay();
-    auto* theme = static_cast<LvglTheme*>(display->GetTheme());
-    auto* text_font = theme ? theme->text_font()->font() : &BUILTIN_TEXT_FONT;
 
     lv_obj_t* page = lv_obj_create(parent);
     lv_obj_set_size(page, lv_pct(100), lv_pct(100));
@@ -267,7 +253,6 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
 
     // SSID
     data->ssid_label = lv_label_create(page);
-    lv_obj_set_style_text_font(data->ssid_label, text_font, 0);
     lv_obj_set_width(data->ssid_label, lv_pct(85));
     lv_obj_set_style_text_align(data->ssid_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(data->ssid_label, ssid.c_str());
@@ -275,7 +260,6 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
 
     // Password display — just above the grid
     data->password_label = lv_label_create(page);
-    lv_obj_set_style_text_font(data->password_label, text_font, 0);
     lv_obj_set_width(data->password_label, lv_pct(88));
     lv_obj_set_style_text_align(data->password_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(data->password_label, "PW:");
@@ -312,7 +296,6 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
         lv_obj_set_pos(btn, grid_x + col * BTN_W, row * BTN_H);
         char label_text[2] = {PASSWORD_CHARS[i], 0};
         lv_obj_t* lbl = lv_label_create(btn);
-        lv_obj_set_style_text_font(lbl, text_font, 0);
         lv_label_set_text(lbl, label_text);
         lv_obj_center(lbl);
         lv_obj_add_event_cb(btn, OnCharSelected, LV_EVENT_CLICKED, page);
@@ -327,7 +310,6 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
     lv_obj_set_pos(btn_del, LV_HOR_RES / 2 - 140, btn_row_y);
     lv_obj_add_event_cb(btn_del, OnBackspace, LV_EVENT_CLICKED, page);
     lv_obj_t* bd = lv_label_create(btn_del);
-    lv_obj_set_style_text_font(bd, text_font, 0);
     lv_label_set_text(bd, "Del");
     lv_obj_center(bd);
 
@@ -337,7 +319,6 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
     lv_obj_set_pos(btn_connect, LV_HOR_RES / 2 + 40, btn_row_y);
     lv_obj_add_event_cb(btn_connect, OnConnect, LV_EVENT_CLICKED, page);
     lv_obj_t* bc = lv_label_create(btn_connect);
-    lv_obj_set_style_text_font(bc, text_font, 0);
     lv_label_set_text(bc, "Connect");
     lv_obj_center(bc);
 
@@ -348,7 +329,6 @@ lv_obj_t* WifiListDisplay::CreatePasswordPage(lv_obj_t* parent, const std::strin
     lv_obj_set_pos(btn_cancel, LV_HOR_RES / 2 - 40, btn_row_y + 52);
     lv_obj_add_event_cb(btn_cancel, OnCancelPassword, LV_EVENT_CLICKED, page);
     lv_obj_t* bca = lv_label_create(btn_cancel);
-    lv_obj_set_style_text_font(bca, text_font, 0);
     lv_label_set_text(bca, "Back");
     lv_obj_center(bca);
 

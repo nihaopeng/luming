@@ -248,11 +248,15 @@ bool Assets::LvglStrategy::Apply(Assets* assets, bool refresh_display_theme) {
                 ESP_LOGE(TAG, "Failed to load fonts.bin");
                 return false;
             }
+            auto blush_theme = theme_manager.GetTheme("blush");
             if (light_theme != nullptr) {
                 light_theme->set_text_font(text_font);
             }
             if (dark_theme != nullptr) {
                 dark_theme->set_text_font(text_font);
+            }
+            if (blush_theme != nullptr) {
+                blush_theme->set_text_font(text_font);
             }
         } else {
             ESP_LOGE(TAG, "The font file %s is not found", fonts_text_file.c_str());
@@ -278,11 +282,15 @@ bool Assets::LvglStrategy::Apply(Assets* assets, bool refresh_display_theme) {
                 }
             }
         }
+        auto blush_theme = theme_manager.GetTheme("blush");
         if (light_theme != nullptr) {
             light_theme->set_emoji_collection(custom_emoji_collection);
         }
         if (dark_theme != nullptr) {
             dark_theme->set_emoji_collection(custom_emoji_collection);
+        }
+        if (blush_theme != nullptr) {
+            blush_theme->set_emoji_collection(custom_emoji_collection);
         }
     }
 
